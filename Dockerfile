@@ -10,7 +10,7 @@ COPY src src
 RUN ./gradlew --no-daemon installDist
 
 FROM eclipse-temurin:21-jre
-RUN apt-get update && apt-get install -y --only-upgrade apt libapt-pkg7.0 libc-bin libc6 locales && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --only-upgrade apt libapt-pkg7.0 libc-bin libc6 locales login.defs passwd login && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin meishi
 WORKDIR /app
 COPY --from=build --chown=meishi:meishi /app/build/install/MeishiApi ./
