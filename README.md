@@ -38,6 +38,8 @@ Handler tests use an in-memory repository; there are no database-backed tests ye
 | `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD` | runtime credentials | optional separate DDL role; password required if user is set |
 | `OAUTH_ENABLED` | `false` | master switch for `/api/oauth/*`; `true` needs at least one client in `OAUTH_CLIENTS`, anything but `true`/`false` fails at startup |
 | `OAUTH_CLIENTS` | unset (no clients) | JSON array of hosted-login clients, see below; malformed values fail at startup |
+| `OAUTH_ISSUER` | unset | Meishi's public address, the `iss` of app tokens; required when `OAUTH_ENABLED` is `true` |
+| `OAUTH_SIGNING_KEY` | unset | RSA private key (PKCS#8 PEM, 2048 bits or more) that signs app tokens; required when `OAUTH_ENABLED` is `true`; make one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` |
 | `LOG_LEVEL` | `INFO` | level of the `tcg.accumulator.meishiapi` loggers |
 | `OTEL_TRACES_EXPORTER` | `none` | e.g. `logging` |
 
@@ -79,7 +81,7 @@ See `docs/adr-meishi-identity-provider.md`. Clients are first party and come fro
   "returnUris": ["https://omiyage.example/account"]}]
 ```
 
-The routes `GET /api/oauth/client`, `POST /api/oauth/authorize` and `POST /api/oauth/token` only exist while
+The routes `GET /api/oauth/client`, `GET /api/oauth/jwks`, `POST /api/oauth/authorize` and `POST /api/oauth/token` only exist while
 `OAUTH_ENABLED=true`; otherwise they answer 404 `{"error":"oauth_disabled"}`, whatever `OAUTH_CLIENTS` holds. Each client
 can also be switched off on its own with `"enabled": false` (default `true`): it then behaves like an unknown client.
 Registering clients and turning the flow on are separate steps, so `OAUTH_CLIENTS` can be deployed ahead of time.
@@ -88,18 +90,20 @@ Registering clients and turning the flow on are separate steps, so `OAUTH_CLIENT
 token responses carry `Cache-Control: no-store`.
 
 URIs must be `https` (`http` only for `localhost`) with no fragment or user info, and are compared by exact string
-equality. Codes live 60 seconds, work once and need the PKCE S256 verifier. The token is the usual Meishi JWT, capped
-at the expiry of the session that authorized it.
+equality. Codes live 60 seconds, work once and need the PKCE S256 verifier. The token is an app token
+(below), capped at the expiry of the session that authorized it.
 
-## JWT contract (shared with omiyage-api)
+## Tokens
 
-HS256, key = raw UTF-8 bytes of `JWT_SECRET`, 24 h lifetime, claims `sub` (user UUID), `nickname`, `role`.
-MeishiApi and omiyage-api must run with the same `JWT_SECRET`; rotate by restarting both together
-(existing tokens become invalid).
+- **Meishi session** (login and registration): HS256 with `JWT_SECRET`, 24 h, claims `sub` (user UUID), `nickname`, `role`.
+  Only MeishiApi holds the secret; never give it to an app. Changing it signs everyone out of Meishi.
+- **App token** (`POST /api/oauth/token`): RS256 with `OAUTH_SIGNING_KEY`, the same claims plus `iss` (`OAUTH_ISSUER`),
+  `aud` (the client id) and `exp`. An app checks it with the public key from `GET /api/oauth/jwks`, including `iss` and
+  its own id in `aud`, and then starts its own session. MeishiApi does not accept app tokens.
 
 ## Deploy
 
 CI builds the image on `master` and bumps the tag in `homelab-gitops`. `deploy/k8s` documents the manifest and the
-`meishi-api-secrets` keys (`db-host`, `db-port`, `db-name`, `db-user`, `db-password`, `jwt-secret`, `admin-nickname`,
-`admin-password`; optional `db-ssl-mode`, `db-migration-user`, `db-migration-password`).
+`meishi-api-secrets` keys (`db-host`, `db-port`, `db-name`, `db-user`, `db-password`, `jwt-secret`, `oauth-signing-key`,
+`admin-nickname`, `admin-password`; optional `db-ssl-mode`, `db-migration-user`, `db-migration-password`).
 Probes: `GET /health/live`, `GET /health/ready`.

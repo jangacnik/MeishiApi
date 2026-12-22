@@ -22,6 +22,7 @@ import tcg.accumulator.meishiapi.repository.AuthRecord
 import tcg.accumulator.meishiapi.repository.FakeUserRepository
 import tcg.accumulator.meishiapi.repository.UserRepository
 import tcg.accumulator.meishiapi.security.JwtService
+import tcg.accumulator.meishiapi.security.testAppTokens
 import tcg.accumulator.meishiapi.security.LOCK_AFTER_FAILED_ATTEMPTS
 import tcg.accumulator.meishiapi.security.PasswordHasher
 import tcg.accumulator.meishiapi.security.hashAuthorizationCode
@@ -117,7 +118,7 @@ class ErrorResponsesTest {
         val jwt = JwtService(vertx, "test-secret")
         val router = buildRouter(
             vertx, wrap(repo), hasher, jwt, loginLimiter,
-            oauthClients = oauthClients, oauthEnabled = oauthEnabled, oauthRateLimiter = oauthLimiter,
+            oauthClients = oauthClients, appTokens = if (oauthEnabled) testAppTokens(vertx) else null, oauthRateLimiter = oauthLimiter,
         )
         val server = vertx.createHttpServer().requestHandler(router).listen(0).coAwait()
         val (adminId, _) = repo.create(Role.ADMIN)

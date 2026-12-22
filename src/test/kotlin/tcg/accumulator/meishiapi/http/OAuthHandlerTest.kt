@@ -3,6 +3,7 @@ package tcg.accumulator.meishiapi.http
 import io.vertx.core.MultiMap
 import io.vertx.core.Vertx
 import io.vertx.core.buffer.Buffer
+import io.vertx.core.json.JsonArray
 import io.vertx.core.json.JsonObject
 import io.vertx.ext.web.client.HttpResponse
 import io.vertx.ext.web.client.WebClient
@@ -20,7 +21,9 @@ import tcg.accumulator.meishiapi.repository.FakeUserRepository
 import tcg.accumulator.meishiapi.security.JwtService
 import tcg.accumulator.meishiapi.security.LOCK_AFTER_FAILED_ATTEMPTS
 import tcg.accumulator.meishiapi.security.PasswordHasher
+import tcg.accumulator.meishiapi.security.TEST_ISSUER
 import tcg.accumulator.meishiapi.security.hashAuthorizationCode
+import tcg.accumulator.meishiapi.security.testAppTokens
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -59,7 +62,8 @@ class OAuthHandlerTest {
     ): Harness {
         val repo = FakeUserRepository()
         val jwt = JwtService(vertx, "test-secret")
-        val router = buildRouter(vertx, repo, PasswordHasher(vertx), jwt, oauthClients = clients, oauthEnabled = oauthEnabled, oauthRateLimiter = oauthRateLimiter)
+        val router = buildRouter(vertx, repo, PasswordHasher(vertx), jwt, oauthClients = clients,
+            appTokens = if (oauthEnabled) testAppTokens(vertx) else null, oauthRateLimiter = oauthRateLimiter)
         val server = vertx.createHttpServer().requestHandler(router).listen(0).coAwait()
         val (userId, _) = repo.create(Role.USER)
         repo.activate(userId, "alice", "hash")
@@ -308,13 +312,27 @@ class OAuthHandlerTest {
     }
 
     @Test
-    fun `the issued token is accepted by the api`(vertx: Vertx) = runBlocking(vertx.dispatcher()) {
+    fun `the issued token is for the app only and is no Meishi session`(vertx: Vertx) = runBlocking(vertx.dispatcher()) {
         val h = harness(vertx)
         val token = exchange(h, tokenForm(issueCode(h))).bodyAsJsonObject().getString("access_token")
 
+        val claims = claimsOf(token)
         val me = h.client.get(h.port, "localhost", "/api/users/me").putHeader("Authorization", "Bearer $token").send().coAwait()
 
-        assertEquals(200, me.statusCode())
+        assertEquals(TEST_ISSUER, claims.getString("iss"))
+        assertEquals(listOf(CLIENT_ID), (claims.getValue("aud") as? JsonArray)?.list ?: listOf(claims.getString("aud")))
+        assertEquals(401, me.statusCode())
+        assertEquals(401, authorize(h, token = token).statusCode())
+    }
+
+    @Test
+    fun `the public key is there for everyone`(vertx: Vertx) = runBlocking(vertx.dispatcher()) {
+        val h = harness(vertx)
+
+        val response = h.client.get(h.port, "localhost", "/api/oauth/jwks").send().coAwait()
+
+        assertEquals(200, response.statusCode())
+        assertEquals(testAppTokens(vertx).jwks, response.bodyAsJsonObject())
     }
 
     @Test

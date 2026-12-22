@@ -83,11 +83,12 @@ class AppConfigTest {
             migrationPassword = "migration-secret-canary",
             jwtSecret = "jwt-secret-canary-with-at-least-32-bytes",
             adminPassword = "admin-secret-canary",
+            oauthSigningKey = "signing-key-canary",
         )
 
         val text = config.toString()
 
-        listOf("db-secret-canary", "migration-secret-canary", "jwt-secret-canary", "admin-secret-canary").forEach {
+        listOf("db-secret-canary", "migration-secret-canary", "jwt-secret-canary", "admin-secret-canary", "signing-key-canary").forEach {
             assertFalse(it in text, "$it in $text")
         }
         assertTrue("dbHost=localhost" in text)

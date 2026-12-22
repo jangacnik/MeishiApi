@@ -11,6 +11,7 @@ import tcg.accumulator.meishiapi.model.OAuthClient
 import tcg.accumulator.meishiapi.model.Status
 import tcg.accumulator.meishiapi.repository.AuthRecord
 import tcg.accumulator.meishiapi.repository.UserRepository
+import tcg.accumulator.meishiapi.security.AppTokenIssuer
 import tcg.accumulator.meishiapi.security.JwtService
 import tcg.accumulator.meishiapi.security.hashAuthorizationCode
 import tcg.accumulator.meishiapi.security.isValidCodeChallenge
@@ -33,6 +34,7 @@ const val OAUTH_REQUESTS_PER_MINUTE = 60
 class OAuthHandler(
     private val repository: UserRepository,
     private val jwt: JwtService,
+    private val appTokens: AppTokenIssuer,
     clients: List<OAuthClient>,
     private val authorizeLimiter: LoginRateLimiter = LoginRateLimiter(AUTHORIZE_REQUESTS_PER_MINUTE),
 ) {
@@ -78,6 +80,12 @@ class OAuthHandler(
         JsonResult(JsonObject().put("redirectUrl", redirectUrl(redirectUri, code, state)))
     }
 
+    /** The public key apps check their tokens with. */
+    fun keys(ctx: RoutingContext) {
+        ctx.response().putHeader("Cache-Control", "public, max-age=300")
+        ctx.json(appTokens.jwks)
+    }
+
     /** The code is consumed before anything else is checked, so a failed exchange burns it. */
     fun token(ctx: RoutingContext) = respond(ctx) {
         ctx.response().putHeader("Cache-Control", "no-store").putHeader("Pragma", "no-cache")
@@ -104,7 +112,7 @@ class OAuthHandler(
         log.info("exchanged authorization code for user {} at client {}", record.id, grant.clientId)
         JsonResult(
             JsonObject()
-                .put("access_token", jwt.generateToken(record.id, nickname, record.role, lifetimeSeconds.toInt()))
+                .put("access_token", appTokens.issue(grant.clientId, record.id, nickname, record.role, lifetimeSeconds.toInt()))
                 .put("token_type", "Bearer")
                 .put("expires_in", lifetimeSeconds),
         )

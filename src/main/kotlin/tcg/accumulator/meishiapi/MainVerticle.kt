@@ -15,6 +15,7 @@ import tcg.accumulator.meishiapi.http.LoginRateLimiter
 import tcg.accumulator.meishiapi.http.buildRouter
 import tcg.accumulator.meishiapi.repository.PgUserRepository
 import tcg.accumulator.meishiapi.repository.UserRepository
+import tcg.accumulator.meishiapi.security.AppTokenIssuer
 import tcg.accumulator.meishiapi.security.JwtService
 import tcg.accumulator.meishiapi.security.PasswordHasher
 
@@ -32,6 +33,11 @@ class MainVerticle(private val config: AppConfig) : VerticleBase() {
             val repository: UserRepository = PgUserRepository(pool)
             val hasher = PasswordHasher(vertx)
             val jwt = JwtService(vertx, config.jwtSecret)
+            val appTokens = if (config.oauthEnabled) {
+                AppTokenIssuer(vertx, requireNotNull(config.oauthIssuer), requireNotNull(config.oauthSigningKey))
+            } else {
+                null
+            }
 
             seedAdminIfMissing(repository, hasher, config)
             DeletionPurgeJob(vertx, repository).start()
@@ -41,7 +47,7 @@ class MainVerticle(private val config: AppConfig) : VerticleBase() {
                 LoginRateLimiter(config.loginAttemptsPerMinute), config.clientIpHeader,
                 readinessCheck = { pool.query("SELECT 1").execute().coAwait() },
                 oauthClients = config.oauthClients,
-                oauthEnabled = config.oauthEnabled,
+                appTokens = appTokens,
             )
             log.trace("router built")
 

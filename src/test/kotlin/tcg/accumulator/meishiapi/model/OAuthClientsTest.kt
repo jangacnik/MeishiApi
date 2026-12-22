@@ -16,6 +16,8 @@ class OAuthClientsTest {
         "ADMIN_PASSWORD" to "a-strong-admin-password",
     )
 
+    private val signing = mapOf("OAUTH_ISSUER" to "https://meishi.example", "OAUTH_SIGNING_KEY" to "a-key")
+
     private fun load(env: Map<String, String>) = AppConfig.fromEnv { (requiredEnv + env)[it] }
 
     @Test
@@ -100,8 +102,11 @@ class OAuthClientsTest {
         assertEquals(false, load(emptyMap()).oauthEnabled)
         assertEquals(false, load(mapOf("OAUTH_CLIENTS" to clients)).oauthEnabled)
         assertEquals(false, load(mapOf("OAUTH_CLIENTS" to clients, "OAUTH_ENABLED" to "FALSE")).oauthEnabled)
-        assertEquals(true, load(mapOf("OAUTH_CLIENTS" to clients, "OAUTH_ENABLED" to "true")).oauthEnabled)
-        assertFails { load(mapOf("OAUTH_ENABLED" to "true")) }
+        assertEquals(true, load(signing + mapOf("OAUTH_CLIENTS" to clients, "OAUTH_ENABLED" to "true")).oauthEnabled)
+        assertFails { load(signing + mapOf("OAUTH_ENABLED" to "true")) }
+        signing.keys.forEach { missing ->
+            assertFails(missing) { load(signing - missing + mapOf("OAUTH_CLIENTS" to clients, "OAUTH_ENABLED" to "true")) }
+        }
         assertFails { load(mapOf("OAUTH_CLIENTS" to clients, "OAUTH_ENABLED" to "yes")) }
     }
 

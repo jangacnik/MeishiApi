@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import tcg.accumulator.meishiapi.model.Role
 import tcg.accumulator.meishiapi.repository.FakeUserRepository
 import tcg.accumulator.meishiapi.security.JwtService
+import tcg.accumulator.meishiapi.security.testAppTokens
 import tcg.accumulator.meishiapi.security.PasswordHasher
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -28,6 +29,7 @@ class AuthzMatrixTest {
         HttpMethod.POST to "/api/auth/register",
         HttpMethod.POST to "/api/auth/login",
         HttpMethod.GET to "/api/oauth/client",
+        HttpMethod.GET to "/api/oauth/jwks",
         HttpMethod.POST to "/api/oauth/token",
     )
 
@@ -57,7 +59,7 @@ class AuthzMatrixTest {
     private suspend fun harness(vertx: Vertx): Harness {
         val repo = FakeUserRepository()
         val jwt = JwtService(vertx, "test-secret")
-        val router = buildRouter(vertx, repo, PasswordHasher(vertx), jwt, oauthEnabled = true)
+        val router = buildRouter(vertx, repo, PasswordHasher(vertx), jwt, appTokens = testAppTokens(vertx))
         val server = vertx.createHttpServer().requestHandler(router).listen(0).coAwait()
         val (userId, _) = repo.create(Role.USER)
         repo.activate(userId, "bob", "hash")

@@ -23,6 +23,8 @@ data class AppConfig(
     val clientIpHeader: String? = null,
     val oauthClients: List<OAuthClient> = emptyList(),
     val oauthEnabled: Boolean = false,
+    val oauthIssuer: String? = null,
+    val oauthSigningKey: String? = null,
     val metricsPort: Int? = null,
 ) {
     val jdbcUrl: String get() = "jdbc:postgresql://$dbHost:$dbPort/$dbName" + (dbSslMode?.let { "?sslmode=$it" } ?: "")
@@ -74,6 +76,11 @@ data class AppConfig(
             val oauthClients = optional("OAUTH_CLIENTS")?.let(::parseOAuthClients) ?: emptyList()
             val oauthEnabled = optional("OAUTH_ENABLED")?.let(::parseBoolean) ?: false
             check(!oauthEnabled || oauthClients.isNotEmpty()) { "OAUTH_ENABLED is true but OAUTH_CLIENTS has no clients" }
+            val oauthIssuer = optional("OAUTH_ISSUER")
+            val oauthSigningKey = optional("OAUTH_SIGNING_KEY")
+            check(!oauthEnabled || (oauthIssuer != null && oauthSigningKey != null)) {
+                "OAUTH_ENABLED is true but OAUTH_ISSUER or OAUTH_SIGNING_KEY is not set"
+            }
 
             return AppConfig(
                 httpPort = env("HTTP_PORT", "8080").toInt(),
@@ -94,6 +101,8 @@ data class AppConfig(
                 clientIpHeader = optional("CLIENT_IP_HEADER"),
                 oauthClients = oauthClients,
                 oauthEnabled = oauthEnabled,
+                oauthIssuer = oauthIssuer,
+                oauthSigningKey = oauthSigningKey,
                 metricsPort = optional("METRICS_PORT")?.toInt(),
             )
         }

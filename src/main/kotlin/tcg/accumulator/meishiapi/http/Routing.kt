@@ -18,6 +18,7 @@ import tcg.accumulator.meishiapi.domain.RateLimitError
 import tcg.accumulator.meishiapi.logging.describe
 import tcg.accumulator.meishiapi.model.OAuthClient
 import tcg.accumulator.meishiapi.repository.UserRepository
+import tcg.accumulator.meishiapi.security.AppTokenIssuer
 import tcg.accumulator.meishiapi.security.JwtService
 import tcg.accumulator.meishiapi.security.PasswordHasher
 
@@ -37,7 +38,7 @@ fun buildRouter(
     loginRateLimiter: LoginRateLimiter = LoginRateLimiter(DEFAULT_LOGIN_ATTEMPTS_PER_MINUTE),
     clientIpHeader: String? = null,
     oauthClients: List<OAuthClient> = emptyList(),
-    oauthEnabled: Boolean = false,
+    appTokens: AppTokenIssuer? = null,
     oauthRateLimiter: LoginRateLimiter = LoginRateLimiter(OAUTH_REQUESTS_PER_MINUTE),
     readinessCheck: suspend () -> Unit = {},
 ): Router {
@@ -58,9 +59,10 @@ fun buildRouter(
     val users = UserHandler(repository, hasher, jwt)
     val jwtAuthHandler = JWTAuthHandler.create(jwt.auth)
 
-    if (oauthEnabled) {
-        val oauth = OAuthHandler(repository, jwt, oauthClients)
+    if (appTokens != null) {
+        val oauth = OAuthHandler(repository, jwt, appTokens, oauthClients)
         val limitOAuthRate = Handler<RoutingContext> { ctx -> limitLoginRate(ctx, oauthRateLimiter, clientIpHeader) }
+        router.get("/api/oauth/jwks").handler(oauth::keys)
         router.get("/api/oauth/client").handler(limitOAuthRate).handler(oauth::client)
         router.post("/api/oauth/authorize").handler(jwtAuthHandler).handler(users::loadCaller).handler(oauth::authorize)
         router.post("/api/oauth/token").handler(limitOAuthRate).handler(oauth::token)

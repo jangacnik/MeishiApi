@@ -129,9 +129,10 @@ the database work an anonymous caller can cause, not guessing, since a 256-bit c
 
 ### Accepted tradeoffs
 
-- **HS256 with a shared secret stays.** Each verifying app can forge tokens. Moving to RS256 with JWKS is the right
-  next step but is independent of this flow and would change every verifier at once. A new client that should not hold
-  the secret can skip local verification and call `GET /api/users/me` with the token.
+- **HS256 with a shared secret: replaced on 2026-12-22.** Each verifying app could forge tokens. App tokens are now signed
+  with RS256, name one app in `aud`, are checked with `GET /api/oauth/jwks` and are not accepted by Meishi's own API.
+  `JWT_SECRET` signs Meishi's own sessions only and no app holds it. This overrides the statements above that the app
+  token is the usual Meishi JWT.
 - **`localStorage` for the Meishi session stays.** An httpOnly cookie resists XSS better, but needs a session table,
   CSRF protection and a rewrite of how the SPA calls the API. The strict CSP limits the risk, and the same token already
   sits in `localStorage` at two origins. Revisit this together with RS256.

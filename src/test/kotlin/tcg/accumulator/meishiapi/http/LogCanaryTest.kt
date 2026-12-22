@@ -16,6 +16,7 @@ import tcg.accumulator.meishiapi.model.OAuthClient
 import tcg.accumulator.meishiapi.model.Role
 import tcg.accumulator.meishiapi.repository.FakeUserRepository
 import tcg.accumulator.meishiapi.security.JwtService
+import tcg.accumulator.meishiapi.security.testAppTokens
 import tcg.accumulator.meishiapi.security.PasswordHasher
 import java.net.URI
 import java.net.URLDecoder
@@ -108,7 +109,7 @@ class LogCanaryTest {
             val repo = FakeUserRepository()
             val jwt = JwtService(vertx, "test-secret")
             val client = OAuthClient("omiyage", "Omiyage", setOf(REDIRECT_URI), emptySet())
-            val router = buildRouter(vertx, repo, PasswordHasher(vertx), jwt, oauthClients = listOf(client), oauthEnabled = true)
+            val router = buildRouter(vertx, repo, PasswordHasher(vertx), jwt, oauthClients = listOf(client), appTokens = testAppTokens(vertx))
             val port = vertx.createHttpServer().requestHandler(router).listen(0).coAwait().actualPort()
             val web = WebClient.create(vertx)
             val (userId, _) = repo.create(Role.USER)
